@@ -15,22 +15,27 @@ jobs:
       - name: Install cloc
         run: sudo apt-get update && sudo apt-get install -y cloc
 
-      - name: Count LOC across all public and private repos
+      - name: Count LOC
         env:
           GH_TOKEN: ${{ secrets.LOC_TOKEN }}
         run: |
           mkdir -p temp_repos
           cd temp_repos
-          gh repo list ${{ github.repository_owner }} --source --limit 100 --json nameWithOwner -q '.[].nameWithOwner' | xargs -I {} git clone --depth 1 https://x-access-token:${{ secrets.LOC_TOKEN }}@github.com/{}.git
-          TOTAL_LOC=$(cloc . --exclude-dir=node_modules,vendor,.git --json | jq '.SUM.code')
+          REPOS=$(gh repo list ${{ github.repository_owner }} --limit 100 --json nameWithOwner -q '.[].nameWithOwner')
+          echo "Found repos: $REPOS"
+          for repo in $REPOS; do
+            git clone --depth 1 "https://x-access-token:${{ secrets.LOC_TOKEN }}@://github.com{repo}.git" || true
+          done
+          TOTAL_LOC=$(cloc . --exclude-dir=node_modules,vendor,.git --json | jq -r '.SUM.code // 0')
+          echo "Total LOC: $TOTAL_LOC"
           cd ..
           rm -rf temp_repos
-          curl -s "https://img.shields.io/badge/Lines%20of%20Code-${TOTAL_LOC}-blue?style=for-the-badge&logo=github" -o loc.svg
+          curl -s "https://shields.io{TOTAL_LOC}-blue?style=for-the-badge&logo=github" -o loc.svg
 
       - name: Commit updated SVG badge
         run: |
           git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.email "github-actions[bot]@://github.com"
           git add loc.svg
           git commit -m "Update lines of code badge" || exit 0
           git push
